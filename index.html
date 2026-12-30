@@ -267,4 +267,578 @@
     }
 
     .badge.ok { background: var(--ok-soft); color: var(--ok); }
-    .badge.pending { background: var(--warn-soft); color
+    .badge.pending { background: var(--warn-soft); color: var(--warn); }
+
+    .item-main .memo {
+      font-size: 14px;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+
+    .item-right {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .amount.expense { color: var(--expense); font-weight: 700; font-size: 15px; }
+    .amount.income { color: var(--income); font-weight: 700; font-size: 15px; }
+
+    .del-btn {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      background: none;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 2px 8px;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(78px + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(16px);
+      background: #182026;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 30;
+      max-width: 92vw;
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    nav.bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #fff;
+      border-top: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding-bottom: env(safe-area-inset-bottom);
+      z-index: 20;
+    }
+
+    nav.bottom-nav button {
+      border: none;
+      background: none;
+      padding: 10px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    nav.bottom-nav button.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .note {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>おこづかいちょう</h1>
+    <div id="syncStatus" class="status-pill">同期済み</div>
+  </header>
+
+  <main>
+    <!-- 入力タブ -->
+    <section id="view-input" class="view active">
+      <form id="entryForm" class="card">
+        <div class="field">
+          <label class="lbl">区分</label>
+          <div class="type-toggle">
+            <button type="button" id="btnExpense" class="type-btn expense active">支出</button>
+            <button type="button" id="btnIncome" class="type-btn income">収入</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="dateInput">日付</label>
+          <input type="date" id="dateInput" required />
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="amountInput">金額（円）</label>
+          <input type="number" id="amountInput" inputmode="numeric" min="1" step="1" placeholder="例: 850" required />
+        </div>
+
+        <div class="field">
+          <label class="lbl">項目1</label>
+          <div id="item1Grid" class="chip-grid"></div>
+        </div>
+
+        <div class="field">
+          <label class="lbl">項目3（支払・口座）</label>
+          <div id="item3Grid" class="chip-grid cols-4"></div>
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="memoInput">項目2（メモ）</label>
+          <input type="text" id="memoInput" placeholder="例: 昼食、コンビニ、電車" />
+        </div>
+
+        <button type="submit" class="btn-primary">登録する（ローカル保存＋GAS送信）</button>
+      </form>
+    </section>
+
+    <!-- 一覧タブ -->
+    <section id="view-list" class="view">
+      <div class="card">
+        <div class="row-actions">
+          <select id="monthFilter" style="flex:1; min-width: 130px;"></select>
+          <button type="button" id="retryUnsyncedBtn" class="btn-warn">未送信を再送</button>
+        </div>
+        <div class="row-actions" style="margin-bottom:0;">
+          <button type="button" id="copyTsvBtn" class="btn-secondary">Excel用コピー (TSV)</button>
+          <button type="button" id="downloadCsvBtn" class="btn-secondary">CSV出力</button>
+        </div>
+      </div>
+
+      <div class="summary-grid">
+        <div class="summary-box">
+          <div class="k">収入</div>
+          <div class="v" id="sumIncome">¥0</div>
+        </div>
+        <div class="summary-box">
+          <div class="k">支出</div>
+          <div class="v" id="sumExpense">¥0</div>
+        </div>
+        <div class="summary-box">
+          <div class="k">収支</div>
+          <div class="v" id="sumBalance">¥0</div>
+        </div>
+      </div>
+
+      <div id="entryList"></div>
+    </section>
+
+    <!-- 設定タブ -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <div class="field">
+          <label class="lbl" for="gasUrlInput">GAS WebアプリURL（末尾が /exec）</label>
+          <input type="url" id="gasUrlInput" />
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="tokenInput">合言葉（SECRET_TOKEN）</label>
+          <input type="password" id="tokenInput" />
+        </div>
+
+        <div class="row-actions" style="margin-bottom:0;">
+          <button type="button" id="saveSettingsBtn" class="btn-primary" style="flex:1;">設定を保存</button>
+          <button type="button" id="testGasBtn" class="btn-secondary">接続テスト</button>
+        </div>
+
+        <p class="note">
+          初期値としてGAS URLと合言葉を設定済みです。URLを変更したいときやテストしたいときはここから操作できます。
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button type="button" data-view="input" class="active">入力</button>
+    <button type="button" data-view="list">一覧</button>
+    <button type="button" data-view="settings">設定</button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbx8bezgqzUG1W7qtmmngpbQuLgQxxZo1nNnIc5oilixHYpGXt_L22_sjE1-d0AA4MLAJA/exec";
+    const DEFAULT_SECRET_TOKEN = "sora_okodukai";
+
+    const STORAGE_KEY = "okodukai_entries_v1";
+    const SETTINGS_KEY = "okodukai_settings_v1";
+    const ITEM1_OPTIONS = ["サブスク", "食費", "日用品", "娯楽", "交際費", "交通費", "洋服代", "その他"];
+    const ITEM3_OPTIONS = ["現金", "デビット", "みずほ", "イオンカード"];
+
+    let state = {
+      type: "expense",
+      item1: ITEM1_OPTIONS[1],
+      item3: ITEM3_OPTIONS[0],
+      entries: loadEntries(),
+      settings: loadSettings(),
+    };
+
+    function loadEntries() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveEntries() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+    }
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return {
+          gasUrl: parsed.gasUrl || DEFAULT_GAS_URL,
+          token: parsed.token || DEFAULT_SECRET_TOKEN,
+        };
+      } catch {
+        return {
+          gasUrl: DEFAULT_GAS_URL,
+          token: DEFAULT_SECRET_TOKEN,
+        };
+      }
+    }
+
+    function saveSettings() {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+
+    function formatDateSlash(isoDate) {
+      return (isoDate || "").replaceAll("-", "/");
+    }
+
+    function formatYen(n) {
+      return "¥" + Number(n || 0).toLocaleString("ja-JP");
+    }
+
+    function updateStatusPill() {
+      const pill = document.getElementById("syncStatus");
+      const unsynced = state.entries.filter((e) => !e.synced).length;
+      if (!state.settings.gasUrl) {
+        pill.textContent = "未設定";
+        pill.className = "status-pill";
+        return;
+      }
+      if (unsynced > 0) {
+        pill.textContent = `未送信 ${unsynced}件`;
+        pill.className = "status-pill warn";
+      } else {
+        pill.textContent = "同期済み";
+        pill.className = "status-pill ok";
+      }
+    }
+
+    function renderChips(containerId, options, currentVal, onSelect) {
+      const box = document.getElementById(containerId);
+      box.innerHTML = "";
+      options.forEach((opt) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip" + (opt === currentVal ? " active" : "");
+        btn.textContent = opt;
+        btn.addEventListener("click", () => {
+          onSelect(opt);
+          renderChips(containerId, options, opt, onSelect);
+        });
+        box.appendChild(btn);
+      });
+    }
+
+    async function sendToGAS(entry) {
+      const { gasUrl, token } = state.settings;
+      if (!gasUrl) throw new Error("GAS URLが未設定です");
+
+      const payload = {
+        token,
+        id: entry.id,
+        date: formatDateSlash(entry.date),
+        item1: entry.item1,
+        item2: entry.item2,
+        item3: entry.item3,
+        income: entry.income === "" ? "" : Number(entry.income),
+        expense: entry.expense === "" ? "" : Number(entry.expense),
+      };
+
+      const res = await fetch(gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || "送信失敗");
+      return json;
+    }
+
+    async function retryUnsynced() {
+      const targets = state.entries.filter((e) => !e.synced);
+      if (targets.length === 0) {
+        showToast("未送信データはありません");
+        return;
+      }
+      let okCount = 0;
+      for (const entry of targets) {
+        try {
+          await sendToGAS(entry);
+          entry.synced = true;
+          okCount++;
+        } catch (err) {
+          console.error(err);
+        }
+      }
+      saveEntries();
+      updateStatusPill();
+      renderList();
+      showToast(`${okCount}/${targets.length}件を送信しました`);
+    }
+
+    function buildMonthFilter() {
+      const sel = document.getElementById("monthFilter");
+      const prev = sel.value;
+      const months = Array.from(
+        new Set(state.entries.map((e) => (e.date || "").slice(0, 7)).filter(Boolean))
+      ).sort().reverse();
+
+      sel.innerHTML = `<option value="ALL">すべて</option>`;
+      months.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        sel.appendChild(opt);
+      });
+      if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+        sel.value = prev;
+      }
+    }
+
+    function getFilteredEntries() {
+      const m = document.getElementById("monthFilter").value;
+      const list = m === "ALL" || !m
+        ? [...state.entries]
+        : state.entries.filter((e) => (e.date || "").startsWith(m));
+      return list.sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    function renderList() {
+      buildMonthFilter();
+      const rows = getFilteredEntries();
+
+      let incomeSum = 0;
+      let expenseSum = 0;
+      rows.forEach((r) => {
+        incomeSum += Number(r.income || 0);
+        expenseSum += Number(r.expense || 0);
+      });
+
+      document.getElementById("sumIncome").textContent = formatYen(incomeSum);
+      document.getElementById("sumExpense").textContent = formatYen(expenseSum);
+      document.getElementById("sumBalance").textContent = formatYen(incomeSum - expenseSum);
+
+      const container = document.getElementById("entryList");
+      container.innerHTML = "";
+
+      if (rows.length === 0) {
+        container.innerHTML = `<div class="card note" style="text-align:center;">データがありません</div>`;
+        return;
+      }
+
+      [...rows].reverse().forEach((r) => {
+        const isExpense = Number(r.expense || 0) > 0;
+        const amt = isExpense ? Number(r.expense) : Number(r.income);
+        const div = document.createElement("div");
+        div.className = "item-card";
+        div.innerHTML = `
+          <div class="item-main">
+            <div class="top">
+              <span>${formatDateSlash(r.date)}</span>
+              <span>・${r.item1}</span>
+              <span>・${r.item3}</span>
+              <span class="badge ${r.synced ? "ok" : "pending"}">${r.synced ? "送信済" : "未送信"}</span>
+            </div>
+            <div class="memo">${escapeHtml(r.item2 || "（メモなし）")}</div>
+          </div>
+          <div class="item-right">
+            <div class="amount ${isExpense ? "expense" : "income"}">${isExpense ? "-" : "+"}${formatYen(amt)}</div>
+            <button type="button" class="del-btn" data-id="${r.id}">削除</button>
+          </div>
+        `;
+        div.querySelector(".del-btn").addEventListener("click", () => {
+          state.entries = state.entries.filter((x) => x.id !== r.id);
+          saveEntries();
+          updateStatusPill();
+          renderList();
+          showToast("ローカルから削除しました");
+        });
+        container.appendChild(div);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function rowsToDelimited(sep) {
+      const rows = getFilteredEntries();
+      return rows.map((r) => [
+        formatDateSlash(r.date),
+        r.item1,
+        r.item2 || "",
+        r.item3,
+        r.income === "" ? "" : r.income,
+        r.expense === "" ? "" : r.expense,
+      ].join(sep)).join("\n");
+    }
+
+    // 初期化
+    const todayIso = new Date().toISOString().slice(0, 10);
+    document.getElementById("dateInput").value = todayIso;
+    document.getElementById("gasUrlInput").value = state.settings.gasUrl;
+    document.getElementById("tokenInput").value = state.settings.token;
+
+    renderChips("item1Grid", ITEM1_OPTIONS, state.item1, (v) => (state.item1 = v));
+    renderChips("item3Grid", ITEM3_OPTIONS, state.item3, (v) => (state.item3 = v));
+    updateStatusPill();
+
+    document.getElementById("btnExpense").addEventListener("click", () => {
+      state.type = "expense";
+      document.getElementById("btnExpense").classList.add("active");
+      document.getElementById("btnIncome").classList.remove("active");
+    });
+
+    document.getElementById("btnIncome").addEventListener("click", () => {
+      state.type = "income";
+      document.getElementById("btnIncome").classList.add("active");
+      document.getElementById("btnExpense").classList.remove("active");
+    });
+
+    document.getElementById("entryForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const date = document.getElementById("dateInput").value;
+      const amount = Number(document.getElementById("amountInput").value);
+      const memo = document.getElementById("memoInput").value.trim();
+      if (!date || !amount || amount <= 0) return;
+
+      const entry = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        date,
+        item1: state.item1,
+        item2: memo,
+        item3: state.item3,
+        income: state.type === "income" ? amount : "",
+        expense: state.type === "expense" ? amount : "",
+        synced: false,
+      };
+
+      state.entries.push(entry);
+      saveEntries();
+      updateStatusPill();
+
+      document.getElementById("amountInput").value = "";
+      document.getElementById("memoInput").value = "";
+
+      try {
+        await sendToGAS(entry);
+        entry.synced = true;
+        saveEntries();
+        updateStatusPill();
+        showToast("保存＆GAS送信完了");
+      } catch (err) {
+        showToast("ローカル保存済み（GAS未送信）");
+      }
+    });
+
+    document.querySelectorAll("nav.bottom-nav button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const view = btn.dataset.view;
+        document.querySelectorAll("nav.bottom-nav button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        document.getElementById(`view-${view}`).classList.add("active");
+        if (view === "list") renderList();
+      });
+    });
+
+    document.getElementById("monthFilter").addEventListener("change", renderList);
+    document.getElementById("retryUnsyncedBtn").addEventListener("click", retryUnsynced);
+
+    document.getElementById("copyTsvBtn").addEventListener("click", async () => {
+      const tsv = rowsToDelimited("\t");
+      if (!tsv) return showToast("出力する行がありません");
+      await navigator.clipboard.writeText(tsv);
+      showToast("Excel貼り付け用(TSV)をコピーしました");
+    });
+
+    document.getElementById("downloadCsvBtn").addEventListener("click", () => {
+      const csv = rowsToDelimited(",");
+      if (!csv) return showToast("出力する行がありません");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `okodukai_${todayIso}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("CSVをダウンロードしました");
+    });
+
+    document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+      state.settings = {
+        gasUrl: document.getElementById("gasUrlInput").value.trim(),
+        token: document.getElementById("tokenInput").value,
+      };
+      saveSettings();
+      updateStatusPill();
+      showToast("設定を保存しました");
+    });
+
+    document.getElementById("testGasBtn").addEventListener("click", async () => {
+      state.settings = {
+        gasUrl: document.getElementById("gasUrlInput").value.trim(),
+        token: document.getElementById("tokenInput").value,
+      };
+      saveSettings();
+      const testEntry = {
+        id: "test-" + Date.now(),
+        date: todayIso,
+        item1: "その他",
+        item2: "接続テスト",
+        item3: "現金",
+        income: "",
+        expense: 0,
+        synced: false,
+      };
+      try {
+        await sendToGAS(testEntry);
+        updateStatusPill();
+        showToast("接続テスト成功！シートを確認してください");
+      } catch (err) {
+        showToast("接続テスト失敗: " + err.message);
+      }
+    });
+  </script>
+</body>
+</html>
