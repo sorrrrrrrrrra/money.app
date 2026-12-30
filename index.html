@@ -1,0 +1,24 @@
+const GAS_URL = https://script.google.com/macros/s/AKfycbx8bezgqzUG1W7qtmmngpbQuLgQxxZo1nNnIc5oilixHYpGXt_L22_sjE1-d0AA4MLAJA/exec;
+const SECRET_TOKEN = "自分だけの適当な合言葉"; // GAS側と一致させる
+
+async function sendToGAS(row) {
+  const payload = {
+    token: SECRET_TOKEN,
+    id: row.id,         // 一意のID（重複防止用）
+    date: row.date,     // "2026/12/30" など
+    item1: row.item1,   // サブスク、食費 など
+    item2: row.item2,   // メモ
+    item3: row.item3,   // 現金、みずほ、イオンカード など
+    income: row.income,
+    expense: row.expense,
+  };
+
+  // GASはCORSプリフライト(OPTIONS)を避けるため text/plain で送るのが安定
+  const res = await fetch(GAS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload),
+  });
+
+  return await res.json(); // { ok: true } が返ってくれば成功
+}
